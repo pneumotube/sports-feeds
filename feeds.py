@@ -36,6 +36,7 @@ STATE_DIR = ROOT / "state"
 KEEP_IN_STATE = 400      # сколько последних новостей помнить
 KEEP_IN_FEED = 200       # сколько отдавать в ленте
 MIN_ITEMS = 10           # меньше — считаем, что страница сломалась или заблокирована
+ALERT_AFTER_HOURS = 3    # разовые сбои терпим молча; красный запуск и письмо — если лента не обновляется дольше
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/130.0 Safari/537.36")
 
@@ -185,17 +186,33 @@ def build_rss(feed: dict, items: list[dict]) -> str:
     return "\n".join(out)
 
 
-def process(feed: dict, source_dir: Path | None) -> int:
+def page_items(page: str) -> list[dict]:
+    return [it for it in (parse_jsonld(page) or parse_one_news(page)) if allowed(it["url"])]
+
+
+def get_items(feed: dict, source_dir: Path | None) -> list[dict]:
     if source_dir:
         page = (source_dir / f"{feed['id']}.html").read_text(encoding="utf-8")
+        attempts = 1
     else:
-        page = fetch(feed["url"])
+        page, attempts = "", 3
+    for attempt in range(attempts):
+        if not source_dir:
+            if attempt:
+                time.sleep(30)                 # заглушка защиты или сбой сайта — подождать и повторить
+            page = fetch(feed["url"])
+        fresh = page_items(page)
+        if len(fresh) >= MIN_ITEMS:
+            return fresh
+    title = re.search(r"<title[^>]*>(.*?)</title>", page, re.S)
+    raise RuntimeError(
+        f"{feed['id']}: найдено только {len(fresh)} новостей "
+        f"(страница {len(page)} байт, заголовок: {clean(title.group(1))[:80] if title else '—'}) "
+        f"— сайт поменял вёрстку или блокирует запросы")
 
-    fresh = [it for it in (parse_jsonld(page) or parse_one_news(page)) if allowed(it["url"])]
-    if len(fresh) < MIN_ITEMS:
-        raise RuntimeError(
-            f"{feed['id']}: найдено только {len(fresh)} новостей "
-            f"(страница {len(page)} байт) — сайт поменял вёрстку или блокирует запросы")
+
+def process(feed: dict, source_dir: Path | None) -> int:
+    fresh = get_items(feed, source_dir)
 
     state_file = STATE_DIR / f"{feed['id']}.json"
     known = {}
@@ -218,14 +235,35 @@ def main() -> int:
     source_dir = None
     if len(sys.argv) == 3 and sys.argv[1] == "--from":
         source_dir = Path(sys.argv[2])
-    failed = False
+
+    # state/failures.json: с какого момента лента не обновляется. Файл меняется только
+    # при начале и конце серии сбоев, поэтому лишних коммитов нет.
+    fail_file = STATE_DIR / "failures.json"
+    failures = json.loads(fail_file.read_text(encoding="utf-8")) if fail_file.exists() else {}
+    now = datetime.now(timezone.utc)
+    alert = False
     for feed in FEEDS:
+        fid = feed["id"]
         try:
             process(feed, source_dir)
+            if fid in failures:
+                print(f"{fid}: снова работает (сбой длился с {failures[fid]})")
+                failures.pop(fid)
         except Exception as e:  # noqa: BLE001
-            print(f"::error::{e}")
-            failed = True
-    return 1 if failed else 0
+            since = failures.setdefault(fid, now.isoformat(timespec="minutes"))
+            hours = (now - datetime.fromisoformat(since)).total_seconds() / 3600
+            if hours >= ALERT_AFTER_HOURS:
+                print(f"::error::{e} (не обновляется с {since} UTC)")
+                alert = True
+            else:
+                print(f"::warning::{e} (разовый сбой, ждём следующего запуска)")
+
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    if failures:
+        fail_file.write_text(json.dumps(failures, ensure_ascii=False, indent=1), encoding="utf-8")
+    elif fail_file.exists():
+        fail_file.unlink()
+    return 1 if alert else 0
 
 
 if __name__ == "__main__":
