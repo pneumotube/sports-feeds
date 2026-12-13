@@ -1,5 +1,12 @@
 [
 {
+"id": "https://www.sports.ru/games/catalog/nhl-season/?utm_source=news",
+"url": "https://www.sports.ru/games/catalog/nhl-season/?utm_source=news",
+"title": "Не только Россия, США и Канада. Откуда главные звезды НХЛ?",
+"description": "",
+"date": "2026-12-14T01:00:00+03:00"
+},
+{
 "id": "1117469369",
 "url": "https://www.sports.ru/hockey/1117469369-rejndzhers-vymenyali-sidorova-iz-anaxajma-na-rubruka.html",
 "title": "«Рейнджерс» выменяли Сидорова из «Анахайма» на Рубрука",
@@ -2791,12 +2798,5 @@
 "title": "Маклеллан об Эдвинссоне: «Нам нужно как можно скорее ввести в строй Симона. Теперь мы понимаем, что представляет собой «Детройт», впервые с драфта у нас появилась ясность»",
 "description": "",
 "date": "2026-12-04T13:18:00+03:00"
-},
-{
-"id": "1117457463",
-"url": "https://www.sports.ru/hockey/1117457463-my-za-michkova-bolelshhiki-filadelfii-podderzhali-xokkeista-plakatami-.html",
-"title": "«Мы за Мичкова». Болельщики «Филадельфии» поддержали хоккеиста плакатами и кричалками на матче с «Айлендерс»",
-"description": "Фанаты «Филадельфии» активно поддерживали нападающего Матвея Мичкова во время матча НХЛ с «Айлендерс» (2:3).",
-"date": "2026-12-04T12:51:00+03:00"
 }
 ]
